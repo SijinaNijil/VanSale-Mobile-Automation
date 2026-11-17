@@ -347,3 +347,38 @@ class TransactionPage:
             time.sleep(2)
         except Exception as e:
             print(f"❌ Could not find 'Yes' button on delete popup: {e}")
+    def click_first_transaction(self):
+        print("Clicking the most recent transaction in the list...")
+        try:
+            # We find all clickable views that contain 'Doc Number' and click the first one
+            item_xpath = "(//*[contains(@content-desc, 'Doc Number') and @clickable='true'])[1]"
+            
+            item = self.wait.until(EC.presence_of_element_located((AppiumBy.XPATH, item_xpath)))
+            
+            try:
+                item.click()
+            except:
+                self.driver.execute_script('mobile: clickGesture', {'elementId': item.id})
+                
+            print("✅ Clicked the first transaction item.")
+            time.sleep(2) # Wait for the Actions sheet
+        except Exception as e:
+            print(f"❌ Could not click the first transaction: {e}")
+    def click_first_transaction(self):
+        print("Clicking the most recent transaction in the list...")
+        try:
+            # We find the first clickable view that contains 'Doc Number'
+            item_xpath = "(//*[contains(@content-desc, 'Doc Number') and @clickable='true'])[1]"
+            
+            item = self.wait.until(EC.presence_of_element_located((AppiumBy.XPATH, item_xpath)))
+            
+            try:
+                item.click()
+            except:
+                self.driver.execute_script('mobile: clickGesture', {'elementId': item.id})
+                
+            print("✅ Clicked the first transaction item.")
+            time.sleep(2) # Wait for the Actions sheet
+        except Exception as e:
+            print(f"❌ Could not click the first transaction: {e}")
+    
