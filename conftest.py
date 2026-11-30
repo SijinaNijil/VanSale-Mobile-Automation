@@ -5,7 +5,25 @@ from pages.login_page import LoginPage
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from appium.webdriver.common.appiumby import AppiumBy
+import os
+@pytest.fixture(scope="class")
+def driver():
+    # Use local phone ID if running locally, use 'emulator-5554' if running on GitHub
+    device_name = os.getenv("DEVICE_NAME", "863d00583048303634510cfb40274c")
+    
+    options = UiAutomator2Options()
+    options.platform_name = "Android"
+    options.device_name = device_name
 
+@pytest.fixture(scope="class")
+def driver():
+    # Use local phone ID if running locally, use 'emulator-5554' if running on GitHub
+    device_name = os.getenv("DEVICE_NAME", "863d00583048303634510cfb40274c")
+    
+    options = UiAutomator2Options()
+    options.platform_name = "Android"
+    options.device_name = device_name
+    # ... rest of your code ...
 @pytest.fixture(scope="class")
 def driver():
     print("\n--- Starting Appium Session (Only ONCE for all tests) ---")
