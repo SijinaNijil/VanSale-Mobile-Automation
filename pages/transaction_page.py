@@ -14,6 +14,15 @@ class TransactionPage:
     ADD_ITEM_BTN_2 = (AppiumBy.ACCESSIBILITY_ID, "Plus")
     ADD_ITEM_BTN_3 = (AppiumBy.XPATH, "(//android.widget.Button | //android.widget.ImageView)[last()]")
 
+    # THIS WAS THE MISSING FUNCTION
+    def is_visible(self, locator):
+        """Checks if an element is present on the screen"""
+        try:
+            elements = self.driver.find_elements(*locator)
+            return len(elements) > 0
+        except:
+            return False
+
     def click_plus(self):
         print("Clicking the '+' (Floating Action) button...")
         try:
@@ -94,7 +103,7 @@ class TransactionPage:
             print(f"❌ Could not find or click product: {e}")
 
     def enter_quantity_and_save(self, quantity, rate="100.0"):
-        print(f"Entering quantity: {quantity}")
+        print(f"--- Entering quantity: {quantity} ---")
         
         # 1. Enter Main Quantity
         qty_field = self.wait.until(EC.presence_of_element_located((AppiumBy.XPATH, "//android.widget.EditText[@hint='Quantity*']")))
@@ -123,6 +132,10 @@ class TransactionPage:
             batch_qty = self.driver.find_element(AppiumBy.XPATH, batch_field_xpath)
             batch_qty.click()
             time.sleep(1)
+            batch_text = batch_qty.get_attribute("text")
+            for _ in range(len(batch_text) + 2): 
+                self.driver.press_keycode(67) 
+            time.sleep(1)
             batch_qty.send_keys(str(quantity))
             time.sleep(1)
             try: self.driver.hide_keyboard()
@@ -132,28 +145,25 @@ class TransactionPage:
         except Exception:
             print("No batch quantity field found yet.")
 
-        # 3. CHECK RATE FIELD (The fix for "Please enter rate")
-        print("Checking Rate field...")
+        # 3. Proactive Rate Check (CHANGED LOCATOR to //*[@hint='Rate*'])
+        print("Checking Rate field proactively...")
         try:
-            rate_field = self.driver.find_element(AppiumBy.XPATH, "//android.widget.EditText[@hint='Rate*']")
+            rate_field = self.driver.find_element(AppiumBy.XPATH, "//*[@hint='Rate*']")
             rate_text = rate_field.get_attribute("text")
-            if rate_text in ["0.0", "0", ""]:
-                print(f"⚠️ Rate is 0.0. Entering provided rate: {rate}")
-                rate_field.click()
+            if not rate_text or rate_text.strip() in ["0.0", "0.00", "0"]:
+                print(f"⚠️ Rate is {rate_text}. Pre-entering rate: {rate}")
+                self.driver.execute_script('mobile: clickGesture', {'elementId': rate_field.id})
                 time.sleep(1)
-                # Clear the 0.0
-                for _ in range(len(rate_text) + 2):
+                for _ in range(len(rate_text) + 3): 
                     self.driver.press_keycode(67)
                 rate_field.send_keys(str(rate))
                 try: self.driver.hide_keyboard()
                 except: pass
                 time.sleep(1)
-            else:
-                print(f"✅ Rate is already valid ({rate_text}).")
         except Exception:
-            print("Could not check Rate field.")
+            pass
 
-        # 4. SCROLL UP TO REVEAL SAVE BUTTON
+        # 4. Scroll up to reveal Save button
         print("Scrolling up to reveal the Save button...")
         size = self.driver.get_window_size()
         start_x = size['width'] // 2
@@ -162,8 +172,7 @@ class TransactionPage:
         
         try:
             self.driver.execute_script('mobile: swipeGesture', {
-                'left': start_x, 'top': start_y,
-                'width': 0, 'height': end_y - start_y,
+                'left': start_x, 'top': start_y, 'width': 0, 'height': end_y - start_y,
                 'direction': 'down', 'percent': 1.0
             })
         except:
@@ -173,7 +182,6 @@ class TransactionPage:
         # 5. Click Save
         print("Clicking Save on the popup...")
         save_xpath = "//*[@content-desc='Save' or @text='Save']"
-        save_clicked = False
         try:
             save_btn = self.wait.until(EC.presence_of_element_located((AppiumBy.XPATH, save_xpath)))
             try:
@@ -181,70 +189,122 @@ class TransactionPage:
             except:
                 self.driver.execute_script('mobile: clickGesture', {'elementId': save_btn.id})
             print("✅ Save clicked.")
-            save_clicked = True
         except Exception as e:
             print(f"❌ Could not find Save button: {e}")
+            raise Exception("Cannot find Save button in popup")
 
-        if not save_clicked:
-            return 
+        time.sleep(2) 
+
+        # 6. Reactive Check: Handle "Please enter rate" inline error
+        print("Checking for inline 'Please enter rate' error...")
+        rate_error_xpath = "//*[@content-desc='Please enter rate']"
+        
+        if len(self.driver.find_elements(AppiumBy.XPATH, rate_error_xpath)) > 0:
+            print("⚠️ 'Please enter rate' error appeared! Fixing it NOW...")
             
-        time.sleep(3) 
+            try:
+                # A. Find the rate field (CHANGED LOCATOR to //*[@hint='Rate*'])
+                rate_field = self.wait.until(EC.presence_of_element_located((AppiumBy.XPATH, "//*[@hint='Rate*']")))
+                self.driver.execute_script('mobile: clickGesture', {'elementId': rate_field.id})
+                time.sleep(1)
+                
+                # B. Clear it using backspaces
+                current_val = rate_field.get_attribute("text")
+                print(f"Current rate value is: '{current_val}'. Deleting it...")
+                for _ in range(len(current_val) + 4): 
+                    self.driver.press_keycode(67) 
+                time.sleep(1)
+                
+                # C. Type the rate
+                print(f"Typing new rate: {rate}")
+                rate_field.send_keys(str(rate))
+                try: self.driver.hide_keyboard()
+                except: pass
+                time.sleep(2)
+                
+                # D. Scroll up to find Save again
+                print("Scrolling up again to re-click Save...")
+                try:
+                    self.driver.execute_script('mobile: swipeGesture', {
+                        'left': start_x, 'top': start_y, 'width': 0, 'height': end_y - start_y,
+                        'direction': 'down', 'percent': 1.0
+                    })
+                except:
+                    self.driver.swipe(start_x, start_y, start_x, end_y, 500)
+                time.sleep(2)
+                
+                # E. Click Save again
+                save_btn = self.wait.until(EC.presence_of_element_located((AppiumBy.XPATH, save_xpath)))
+                try: save_btn.click()
+                except: self.driver.execute_script('mobile: clickGesture', {'elementId': save_btn.id})
+                print("✅ Save clicked AFTER entering rate.")
+                time.sleep(3)
+                
+                # F. Verify the error is gone
+                if len(self.driver.find_elements(AppiumBy.XPATH, rate_error_xpath)) > 0:
+                    print("❌ 'Please enter rate' STILL showing. Failing test to prevent data corruption.")
+                    raise Exception("Failed to bypass inline rate error")
+                    
+            except Exception as e:
+                print(f"❌ Error fixing rate: {e}")
+                raise e 
+        else:
+            print("✅ No inline rate error found. Save was successful.")
 
-        # 6. Handle the Error Popups (Like Batch Mismatch)
-        print("Checking for validation popups...")
+        # 7. Reactive Check: Handle Batch 'OK' popup
+        print("Checking for Batch validation popup...")
         try:
             ok_xpath = "//*[@content-desc='OK' or @text='OK']"
-            ok_btn = WebDriverWait(self.driver, 3).until(
-                EC.presence_of_element_located((AppiumBy.XPATH, ok_xpath))
-            )
-            print("⚠️ Validation popup appeared. Clicking OK...")
-            try:
-                ok_btn.click()
-            except:
-                self.driver.execute_script('mobile: clickGesture', {'elementId': ok_btn.id})
+            ok_btn = WebDriverWait(self.driver, 2).until(EC.presence_of_element_located((AppiumBy.XPATH, ok_xpath)))
+            print("⚠️ Batch validation popup appeared. Clicking OK...")
+            try: ok_btn.click()
+            except: self.driver.execute_script('mobile: clickGesture', {'elementId': ok_btn.id})
             time.sleep(2)
             
-            print("Retrying batch quantity entry...")
+            # Scroll down and retry batch qty
+            try:
+                self.driver.execute_script('mobile: swipeGesture', {
+                    'left': start_x, 'top': end_y, 'width': 0, 'height': start_y - end_y,
+                    'direction': 'up', 'percent': 1.0
+                })
+            except: pass
+            time.sleep(1)
+            
             batch_qty = self.wait.until(EC.presence_of_element_located((AppiumBy.XPATH, batch_field_xpath)))
             batch_qty.click()
+            time.sleep(1)
+            batch_text = batch_qty.get_attribute("text")
+            for _ in range(len(batch_text) + 2): 
+                self.driver.press_keycode(67) 
             time.sleep(1)
             batch_qty.send_keys(str(quantity))
             time.sleep(1)
             try: self.driver.hide_keyboard()
             except: pass
 
-            print("Scrolling up again...")
             try:
                 self.driver.execute_script('mobile: swipeGesture', {
-                    'left': start_x, 'top': start_y,
-                    'width': 0, 'height': end_y - start_y,
+                    'left': start_x, 'top': start_y, 'width': 0, 'height': end_y - start_y,
                     'direction': 'down', 'percent': 1.0
                 })
             except: pass
             time.sleep(2)
 
-            print("Clicking Save again...")
             save_btn = self.wait.until(EC.presence_of_element_located((AppiumBy.XPATH, save_xpath)))
-            try:
-                save_btn.click()
-            except:
-                self.driver.execute_script('mobile: clickGesture', {'elementId': save_btn.id})
-            print("✅ Save clicked after fixing errors.")
-            
+            try: save_btn.click()
+            except: self.driver.execute_script('mobile: clickGesture', {'elementId': save_btn.id})
+            print("✅ Save clicked after fixing batch error.")
         except Exception:
-            print("✅ Saved successfully on the first try (No error popup).")
+            print("✅ No batch popup appeared. Item fully saved.")
             
         time.sleep(3)
-
     def close_add_item_popup(self):
         print("Closing the Add Item popup...")
         try:
             close_btn = self.wait.until(EC.presence_of_element_located((AppiumBy.ACCESSIBILITY_ID, "Close")))
-            try:
-                close_btn.click()
-            except:
-                self.driver.execute_script('mobile: clickGesture', {'elementId': close_btn.id})
-            print("✅ Add Item popup closed. Returned to main Invoice.")
+            try: close_btn.click()
+            except: self.driver.execute_script('mobile: clickGesture', {'elementId': close_btn.id})
+            print("✅ Add Item popup closed.")
             time.sleep(2)
         except Exception as e:
             print(f"❌ Could not close popup: {e}")
@@ -252,133 +312,67 @@ class TransactionPage:
     def save_main_invoice(self):
         print("Clicking the main Save button on the Invoice...")
         try:
-            # Find the Save button by its content-desc
             save_btn = self.wait.until(EC.presence_of_element_located((AppiumBy.ACCESSIBILITY_ID, "Save")))
-            
-            try:
-                save_btn.click()
-            except:
-                self.driver.execute_script('mobile: clickGesture', {'elementId': save_btn.id})
-                
-            print("✅ Main Save clicked. Waiting for confirmation...")
-            time.sleep(5) # Wait to see if a success message appears or if it navigates away
-            
+            try: save_btn.click()
+            except: self.driver.execute_script('mobile: clickGesture', {'elementId': save_btn.id})
+            print("✅ Main Save clicked.")
+            time.sleep(5) 
         except Exception as e:
             print(f"❌ Could not click the main Save button: {e}")
 
     def confirm_print_invoice(self):
         print("Handling print confirmation popup...")
         try:
-            # Look for the 'Yes' button by its content-desc
             yes_btn = self.wait.until(EC.presence_of_element_located((AppiumBy.ACCESSIBILITY_ID, "Yes")))
-            
-            try:
-                yes_btn.click()
-            except:
-                self.driver.execute_script('mobile: clickGesture', {'elementId': yes_btn.id})
-                
+            try: yes_btn.click()
+            except: self.driver.execute_script('mobile: clickGesture', {'elementId': yes_btn.id})
             print("✅ Clicked 'Yes'. Invoice successfully saved!")
-            time.sleep(4) # Wait for the save to process and the print screen to appear
-            
+            time.sleep(4)
         except Exception as e:
             print(f"❌ Could not click 'Yes' on the popup: {e}")
 
     def open_tab(self, tab_name):
         print(f"Opening the '{tab_name}' tab...")
         try:
-            # Using 'contains' because the content-desc is "Sales\nTab 2 of 7"
-            tab_xpath = f"//*[contains(@content-desc, '{tab_name}') and @clickable='true']"
+            tab_xpath = f"//*[contains(@content-desc, '{tab_name}') and contains(@content-desc, 'Tab') and @clickable='true']"
             tab = self.wait.until(EC.presence_of_element_located((AppiumBy.XPATH, tab_xpath)))
-            
-            try:
-                tab.click()
-            except:
-                self.driver.execute_script('mobile: clickGesture', {'elementId': tab.id})
-                
+            try: tab.click()
+            except: self.driver.execute_script('mobile: clickGesture', {'elementId': tab.id})
             print(f"✅ Opened '{tab_name}' tab.")
-            time.sleep(3) # Wait for the list to load
+            time.sleep(3)
         except Exception as e:
             print(f"❌ Could not open '{tab_name}' tab: {e}")
 
-    def click_transaction_item(self, doc_number):
-        print(f"Looking for transaction item: {doc_number}")
+    def click_first_transaction(self):
+        print("Clicking the most recent transaction in the list...")
         try:
-            # Using 'contains' because the whole card is one big string like "Doc Number\nD-112\n..."
-            item_xpath = f"//*[contains(@content-desc, '{doc_number}') and @clickable='true']"
-            
+            item_xpath = "(//*[contains(@content-desc, 'Doc Number') and @clickable='true'])[1]"
             item = self.wait.until(EC.presence_of_element_located((AppiumBy.XPATH, item_xpath)))
-            
-            try:
-                item.click()
-            except:
-                self.driver.execute_script('mobile: clickGesture', {'elementId': item.id})
-                
-            print(f"✅ Clicked transaction item: {doc_number}")
-            time.sleep(2) # Wait for the 'Actions' bottom sheet to slide up
+            try: item.click()
+            except: self.driver.execute_script('mobile: clickGesture', {'elementId': item.id})
+            print("✅ Clicked the first transaction item.")
+            time.sleep(2)
         except Exception as e:
-            print(f"❌ Could not find or click transaction item '{doc_number}': {e}")
+            print(f"❌ Could not click the first transaction: {e}")
 
     def perform_action(self, action_name):
         print(f"Selecting action: {action_name}")
         try:
-            # Action buttons have clean accessibility IDs like "Edit", "Delete", "View", "Print"
             action_btn = self.wait.until(EC.presence_of_element_located((AppiumBy.ACCESSIBILITY_ID, action_name)))
-            
-            try:
-                action_btn.click()
-            except:
-                self.driver.execute_script('mobile: clickGesture', {'elementId': action_btn.id})
-                
+            try: action_btn.click()
+            except: self.driver.execute_script('mobile: clickGesture', {'elementId': action_btn.id})
             print(f"✅ Performed action: {action_name}")
-            time.sleep(3) # Wait for the next screen (Edit form, View screen, or Delete popup) to load
+            time.sleep(3)
         except Exception as e:
             print(f"❌ Could not perform action '{action_name}': {e}")
 
     def confirm_delete(self):
         print("Waiting for delete confirmation popup...")
         try:
-            # Usually, a delete popup has a 'Yes' or 'Confirm' button
             yes_btn = self.wait.until(EC.presence_of_element_located((AppiumBy.ACCESSIBILITY_ID, "Yes")))
-            try:
-                yes_btn.click()
-            except:
-                self.driver.execute_script('mobile: clickGesture', {'elementId': yes_btn.id})
+            try: yes_btn.click()
+            except: self.driver.execute_script('mobile: clickGesture', {'elementId': yes_btn.id})
             print("✅ Deleted successfully.")
             time.sleep(2)
         except Exception as e:
             print(f"❌ Could not find 'Yes' button on delete popup: {e}")
-    def click_first_transaction(self):
-        print("Clicking the most recent transaction in the list...")
-        try:
-            # We find all clickable views that contain 'Doc Number' and click the first one
-            item_xpath = "(//*[contains(@content-desc, 'Doc Number') and @clickable='true'])[1]"
-            
-            item = self.wait.until(EC.presence_of_element_located((AppiumBy.XPATH, item_xpath)))
-            
-            try:
-                item.click()
-            except:
-                self.driver.execute_script('mobile: clickGesture', {'elementId': item.id})
-                
-            print("✅ Clicked the first transaction item.")
-            time.sleep(2) # Wait for the Actions sheet
-        except Exception as e:
-            print(f"❌ Could not click the first transaction: {e}")
-    def click_first_transaction(self):
-        print("Clicking the most recent transaction in the list...")
-        try:
-            # We find the first clickable view that contains 'Doc Number'
-            item_xpath = "(//*[contains(@content-desc, 'Doc Number') and @clickable='true'])[1]"
-            
-            item = self.wait.until(EC.presence_of_element_located((AppiumBy.XPATH, item_xpath)))
-            
-            try:
-                item.click()
-            except:
-                self.driver.execute_script('mobile: clickGesture', {'elementId': item.id})
-                
-            print("✅ Clicked the first transaction item.")
-            time.sleep(2) # Wait for the Actions sheet
-        except Exception as e:
-            print(f"❌ Could not click the first transaction: {e}")
-    

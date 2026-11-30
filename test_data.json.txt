@@ -1,0 +1,16 @@
+{
+  "customers": [
+    {
+      "name": "sij",
+      "product": "LARI SWEET KERNEL",
+      "quantity": "10",
+      "rate": "150.0"
+    },
+    {
+      "name": "sij",
+      "product": "BOPP TAPE",
+      "quantity": "5",
+      "rate": "100.0"
+    }
+  ]
+}

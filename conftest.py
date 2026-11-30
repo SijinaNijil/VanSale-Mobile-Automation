@@ -2,11 +2,13 @@ import pytest
 from appium import webdriver
 from appium.options.android import UiAutomator2Options
 from pages.login_page import LoginPage
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+from appium.webdriver.common.appiumby import AppiumBy
 
-# THE FIX: Changed scope from "function" to "class"
 @pytest.fixture(scope="class")
 def driver():
-    print("\n--- Starting Appium Session (Only ONCE for all tests in the class) ---")
+    print("\n--- Starting Appium Session (Only ONCE for all tests) ---")
     options = UiAutomator2Options()
     options.platform_name = "Android"
     options.device_name = "863d00583048303634510cfb40274c"
@@ -25,9 +27,14 @@ def driver():
     login_page.select_company("Rastilari")
     login_page.click_login()
     
-    yield driver # Passes the driver to the tests
+    # WAIT FOR DASHBOARD TO LOAD
+    WebDriverWait(driver, 15).until(
+        EC.presence_of_element_located((AppiumBy.XPATH, "//*[contains(@content-desc, 'Customers') and @clickable='true']"))
+    )
     
-    print("\n--- Closing Appium Session (After ALL tests are done) ---")
+    yield driver 
+    
+    print("\n--- Closing Appium Session ---")
     try:
         driver.quit()
     except:
